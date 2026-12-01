@@ -47,6 +47,18 @@ export class Menu {
     });
   }
 
+  /** Android back button (mobile app). Returns false when there's nothing left to close. */
+  handleBack(game) {
+    if (game.running && !game.ended && !game.paused) { game.pause(); return true; }
+    if (!this.pauseEl.classList.contains('hidden')) { this._action('resume'); return true; }
+    if (!this.endEl.classList.contains('hidden')) { this._action('end-menu'); return true; }
+    if (!this.root.classList.contains('hidden') && !this._isScreen('main')) {
+      this._action(this._isScreen('exit') ? 'back-main' : 'back');
+      return true;
+    }
+    return false;
+  }
+
   _isScreen(name) {
     const el = $(`screen-${name}`);
     return el && !el.classList.contains('hidden');
@@ -125,6 +137,8 @@ export class Menu {
       case 'settings': this.returnTo = 'main'; this.showScreen('settings'); break;
       case 'controls': this.returnTo = 'main'; this.showScreen('controls'); break;
       case 'exit':
+        // inside the Android app (WebView) the native side closes the app
+        if (window.ReactNativeWebView) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'exit' })); break; }
         window.close();
         // Browsers only allow scripts to close windows they opened; show a graceful exit screen otherwise.
         setTimeout(() => this.showScreen('exit'), 150);

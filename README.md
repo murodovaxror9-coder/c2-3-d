@@ -26,6 +26,22 @@ Open the printed URL (default `http://localhost:5173`) in a desktop browser (Chr
 as your computer, open that URL in Chrome (Android) or Safari (iOS) and hold the phone in landscape. Touch controls
 switch on automatically. Add `?touch=1` or `?touch=0` to the URL to force touch mode on or off.
 
+### Android app (APK)
+
+`mobile/` is an Expo (React Native) app that runs the game full-screen in a WebView. The web build is inlined into
+the app, so it works offline. It runs immersive (no status or navigation bars), locked to landscape, keeps the
+screen awake, pauses on the back button, and closes the app from the main menu's EXIT.
+
+Build a release APK locally (needs JDK 17+ and the Android SDK with `ANDROID_HOME` set):
+
+```bash
+cd mobile && npm install && npm run apk
+```
+
+The APK is written to `mobile/android/app/build/outputs/apk/release/app-release.apk`. That APK is signed with the
+debug key, which is fine for installing directly on your own phone. To publish on Google Play, set up a release
+keystore or use `eas build`.
+
 Production build:
 
 ```bash
@@ -163,6 +179,8 @@ src/
   utils/
     helpers.js         math, storage, ray tests
     textures.js        procedural canvas textures
+mobile/                Expo Android/iOS wrapper (App.js, app.json, icons)
+scripts/build-mobile.mjs  inlines the web build into mobile/game/gameHtml.js
 public/                static files (favicon; models/textures/sounds folders for future assets)
 ```
 

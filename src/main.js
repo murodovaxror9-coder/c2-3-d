@@ -94,6 +94,7 @@ function boot() {
   });
 
   window.__game = game; // handy for debugging from the console
+  window.__dunefireBack = () => menu.handleBack(game); // used by the Android app's back button
   menu.showMain();
   loading.classList.add('hidden');
 }
