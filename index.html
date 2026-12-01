@@ -4,10 +4,220 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>c2-3d</title>
+    <title>DUNEFIRE — Tactical Ops</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <div id="app">
+      <div id="game-container"></div>
+
+      <!-- ===================== HUD ===================== -->
+      <div id="hud" class="hidden">
+        <div id="crosshair">
+          <span class="ch ch-top"></span><span class="ch ch-bottom"></span>
+          <span class="ch ch-left"></span><span class="ch ch-right"></span>
+          <span class="ch-dot"></span>
+        </div>
+        <div id="hitmarker"></div>
+        <div id="scope-overlay" class="hidden">
+          <div class="scope-ring"></div>
+          <div class="scope-line h"></div>
+          <div class="scope-line v"></div>
+        </div>
+        <div id="damage-vignette"></div>
+        <div id="damage-indicators"></div>
+        <div id="flash-overlay"></div>
+
+        <div id="minimap-wrap"><canvas id="minimap" width="220" height="220"></canvas></div>
+
+        <div id="topbar">
+          <div class="score-box team-a"><span class="score-label" id="score-left-label">YOU</span><span id="score-left">0</span></div>
+          <div id="match-timer">5:00</div>
+          <div class="score-box team-b"><span class="score-label" id="score-right-label">LEADER</span><span id="score-right">0</span></div>
+        </div>
+        <div id="mode-label"></div>
+
+        <div id="killfeed"></div>
+
+        <div id="bottom-left">
+          <div class="stat">
+            <svg viewBox="0 0 24 24" class="icon"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" /></svg>
+            <span id="hp-value">100</span>
+          </div>
+          <div class="stat">
+            <svg viewBox="0 0 24 24" class="icon"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /></svg>
+            <span id="armor-value">100</span>
+          </div>
+          <div class="bars">
+            <div class="bar"><div id="hp-bar"></div></div>
+            <div class="bar armor"><div id="armor-bar"></div></div>
+          </div>
+        </div>
+
+        <div id="bottom-right">
+          <div id="weapon-slots"></div>
+          <div id="weapon-name">AK-47</div>
+          <div id="ammo"><span id="ammo-mag">30</span><span class="sep">/</span><span id="ammo-reserve">90</span></div>
+          <div id="reload-hint" class="hidden">PRESS R TO RELOAD</div>
+        </div>
+
+        <div id="kill-counter"><span id="kills-value">0</span> KILLS · <span id="deaths-value">0</span> DEATHS</div>
+        <div id="center-message" class="hidden"></div>
+        <div id="practice-stats" class="hidden"></div>
+        <div id="fps-counter" class="hidden">0 FPS</div>
+
+        <div id="scoreboard" class="hidden">
+          <div class="sb-title" id="sb-title">SCOREBOARD</div>
+          <table>
+            <thead><tr><th>PLAYER</th><th>TEAM</th><th>K</th><th>D</th><th>HS%</th></tr></thead>
+            <tbody id="sb-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===================== MENUS ===================== -->
+      <div id="menu-root">
+        <div class="menu-bg"><div class="menu-noise"></div><div class="menu-gradient"></div></div>
+
+        <!-- Main menu -->
+        <section class="screen" id="screen-main">
+          <div class="main-layout">
+            <div class="brand">
+              <div class="brand-kicker">TACTICAL OPS</div>
+              <h1 class="brand-title">DUNE<span>FIRE</span></h1>
+              <div class="brand-sub">Map: Sandvale · 5 weapons · Bot AI</div>
+            </div>
+            <nav class="main-nav">
+              <button class="menu-btn primary" data-action="play"><span class="idx">01</span>PLAY</button>
+              <button class="menu-btn" data-action="practice"><span class="idx">02</span>PRACTICE</button>
+              <button class="menu-btn" data-action="settings"><span class="idx">03</span>SETTINGS</button>
+              <button class="menu-btn" data-action="controls"><span class="idx">04</span>CONTROLS</button>
+              <button class="menu-btn" data-action="exit"><span class="idx">05</span>EXIT</button>
+            </nav>
+          </div>
+          <div class="menu-footer">Click the game view to capture the mouse · ESC to pause</div>
+        </section>
+
+        <!-- Mode select -->
+        <section class="screen hidden" id="screen-play">
+          <div class="panel wide">
+            <h2>SELECT MODE</h2>
+            <div class="mode-cards">
+              <button class="mode-card selected" data-mode="dm">
+                <div class="mode-name">DEATHMATCH</div>
+                <div class="mode-desc">Free-for-all. Everyone is a target. First to the kill limit wins.</div>
+              </button>
+              <button class="mode-card" data-mode="tdm">
+                <div class="mode-name">TEAM DEATHMATCH</div>
+                <div class="mode-desc">Sentinels vs Nomads with bot teammates. First team to the kill limit wins.</div>
+              </button>
+            </div>
+            <div class="options-grid">
+              <label>Bots <select id="opt-bots"><option>4</option><option>6</option><option selected>8</option><option>10</option></select></label>
+              <label>Difficulty
+                <select id="opt-diff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+              </label>
+              <label>Time limit
+                <select id="opt-time"><option value="180">3 min</option><option value="300" selected>5 min</option><option value="600">10 min</option></select>
+              </label>
+              <label>Kill limit
+                <select id="opt-kills"><option value="15">15</option><option value="30" selected>30</option><option value="50">50</option></select>
+              </label>
+              <label id="opt-team-wrap" class="hidden">Your team
+                <select id="opt-team"><option value="1">Sentinels (North)</option><option value="0">Nomads (South)</option></select>
+              </label>
+            </div>
+            <div class="panel-actions">
+              <button class="menu-btn small" data-action="back">BACK</button>
+              <button class="menu-btn small primary" data-action="start-match">DEPLOY</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings -->
+        <section class="screen hidden" id="screen-settings">
+          <div class="panel wide">
+            <h2>SETTINGS</h2>
+            <div class="settings-grid" id="settings-form"></div>
+            <div class="panel-actions">
+              <button class="menu-btn small" data-action="settings-reset">RESET DEFAULTS</button>
+              <button class="menu-btn small primary" data-action="back">DONE</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Controls -->
+        <section class="screen hidden" id="screen-controls">
+          <div class="panel wide">
+            <h2>CONTROLS</h2>
+            <div class="controls-grid">
+              <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Move</div>
+              <div><kbd>MOUSE</kbd></div><div>Look around</div>
+              <div><kbd>LMB</kbd></div><div>Shoot</div>
+              <div><kbd>RMB</kbd></div><div>Aim / Scope (AWP: 2 zoom levels)</div>
+              <div><kbd>R</kbd></div><div>Reload</div>
+              <div><kbd>SPACE</kbd></div><div>Jump</div>
+              <div><kbd>SHIFT</kbd></div><div>Walk (silent footsteps, better accuracy)</div>
+              <div><kbd>CTRL</kbd> / <kbd>C</kbd></div><div>Crouch</div>
+              <div><kbd>1</kbd>–<kbd>5</kbd> / <kbd>WHEEL</kbd></div><div>AK-47 · M4A1 · AWP · Desert Eagle · Glock</div>
+              <div><kbd>Q</kbd></div><div>Last weapon</div>
+              <div><kbd>TAB</kbd></div><div>Scoreboard</div>
+              <div><kbd>ESC</kbd></div><div>Pause menu</div>
+            </div>
+            <p class="note">Browsers reserve <b>Ctrl+W</b> (close tab) in windowed mode. In fullscreen the game locks the keyboard where supported;
+              otherwise use <b>C</b> to crouch while moving forward.</p>
+            <div class="panel-actions"><button class="menu-btn small primary" data-action="back">BACK</button></div>
+          </div>
+        </section>
+
+        <!-- Exit -->
+        <section class="screen hidden" id="screen-exit">
+          <div class="panel">
+            <h2>SESSION ENDED</h2>
+            <p class="note">Thanks for playing DUNEFIRE. Your browser did not allow the page to close itself — you can close this tab now.</p>
+            <div class="panel-actions"><button class="menu-btn small primary" data-action="back-main">RETURN TO MENU</button></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Pause menu -->
+      <div id="pause-menu" class="overlay hidden">
+        <div class="panel">
+          <h2>PAUSED</h2>
+          <nav class="pause-nav">
+            <button class="menu-btn primary" data-action="resume">RESUME</button>
+            <button class="menu-btn" data-action="pause-settings">SETTINGS</button>
+            <button class="menu-btn" data-action="pause-controls">CONTROLS</button>
+            <button class="menu-btn" data-action="restart">RESTART MATCH</button>
+            <button class="menu-btn" data-action="quit">QUIT TO MENU</button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Match end -->
+      <div id="end-screen" class="overlay hidden">
+        <div class="panel wide">
+          <h2 id="end-title">MATCH OVER</h2>
+          <div id="end-sub" class="note"></div>
+          <table class="end-table">
+            <thead><tr><th>PLAYER</th><th>TEAM</th><th>K</th><th>D</th><th>HS%</th></tr></thead>
+            <tbody id="end-body"></tbody>
+          </table>
+          <div class="panel-actions">
+            <button class="menu-btn small" data-action="end-menu">MAIN MENU</button>
+            <button class="menu-btn small primary" data-action="end-again">PLAY AGAIN</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="click-to-play" class="overlay hidden"><div>CLICK TO PLAY</div></div>
+      <div id="loading" class="overlay hidden"><div>BUILDING SANDVALE…</div></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
