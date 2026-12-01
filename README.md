@@ -39,8 +39,21 @@ cd mobile && npm install && npm run apk
 ```
 
 The APK is written to `mobile/android/app/build/outputs/apk/release/app-release.apk`. That APK is signed with the
-debug key, which is fine for installing directly on your own phone. To publish on Google Play, set up a release
-keystore or use `eas build`.
+debug key, which is fine for installing directly on your own phone.
+
+**Or build in the cloud with EAS** (Expo account `axroroooos-team`, no Android SDK needed):
+
+```bash
+cd mobile
+npm install
+npx eas-cli@latest login
+npx eas-cli@latest init
+npx eas-cli@latest build -p android --profile preview
+```
+
+The `preview` profile produces an installable `.apk`, and `production` an `.aab` for Google Play. The game bundle
+`mobile/game/gameHtml.js` is committed so cloud builds include it. After changing the game, run `npm run build:game` in
+`mobile/` and commit the result.
 
 Production build:
 

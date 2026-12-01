@@ -40,5 +40,3 @@ yarn-error.*
 /ios
 /android
 
-# generated from the web game by `npm run build:mobile` in the repo root
-game/gameHtml.js
