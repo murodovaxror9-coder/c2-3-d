@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CELL, LAYOUT } from './mapLayout.js';
+import { CELL, LAYOUT, KEY_POINTS, STALLS } from './mapLayout.js';
 import { hash2, seededRandom } from '../utils/helpers.js';
 
 const WALL = '#';
 const TUNNEL_ROOF = 3.6;
 const DOOR_HEIGHT = 3.0;
 const PLATFORM_H = { s: 0.4, p: 0.8, A: 0.8 };
+const ROOFED = new Set(['t', 'C', 'K']);
+const PROP_OF = { c: 'c', k: 'k', b: 'b', C: 'c', K: 'k' };
 
 /**
  * Builds the Sandvale map: static geometry merged per material (few draw calls),
@@ -23,7 +25,6 @@ export class GameMap {
     this.wallHeight = new Float32Array(this.rows * this.cols);
     this.spawnPoints = { 0: [], 1: [] };
     this.keyPoints = [];
-    this.tunnelLights = [];
     this.group = new THREE.Group();
     this.group.name = 'map';
     this._createMaterials();
@@ -63,6 +64,10 @@ export class GameMap {
       aoStrip: overlay(t.aoRamp, 0.5),
       aoBlob: overlay(t.aoBlob, 0.55),
       grime: overlay(t.grimeRamp, 0.55),
+      lightPool: new THREE.MeshBasicMaterial({
+        map: t.lightPool, color: 0xffc98a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      }),
     };
   }
 
@@ -122,6 +127,7 @@ export class GameMap {
     this._buildTunnels();
     this._buildLowWalls();
     this._buildProps();
+    this._buildStalls();
     this._buildWindows();
     this._buildContactShadows();
     this._buildSkyline();
@@ -134,7 +140,7 @@ export class GameMap {
       list.forEach((g) => g.dispose());
       const mesh = new THREE.Mesh(merged, this.mats[key]);
       mesh.name = `map-${key}`;
-      const decal = key === 'aoStrip' || key === 'aoBlob' || key === 'grime';
+      const decal = key === 'aoStrip' || key === 'aoBlob' || key === 'grime' || key === 'lightPool';
       const noShadow = key === 'far' || key === 'lamp' || key === 'window' || decal;
       mesh.castShadow = !noShadow && key !== 'sand';
       mesh.receiveShadow = key !== 'lamp' && !decal;
@@ -163,7 +169,7 @@ export class GameMap {
       const w = r.w * CELL, d = r.h * CELL;
       this._box('tiles', w, 0.04, d, this.x0(r.x) + w / 2, 0.02, this.z0(r.z) + d / 2, 4);
     }
-    const tunnel = this._rects((c) => c === 't');
+    const tunnel = this._rects((c) => ROOFED.has(c));
     for (const r of tunnel) {
       const w = r.w * CELL, d = r.h * CELL;
       this._box('concrete', w, 0.04, d, this.x0(r.x) + w / 2, 0.02, this.z0(r.z) + d / 2, 4);
@@ -199,12 +205,11 @@ export class GameMap {
     }
   }
 
-  _isSolidLike(c) { return c === WALL || c === 'd'; }
-
   _buildDoors() {
     for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
       if (this.ch(x, z) !== 'd') continue;
-      const alongZ = this._isSolidLike(this.ch(x - 1, z)) || this._isSolidLike(this.ch(x + 1, z));
+      // the passage runs along Z when the cells north and south of it are open
+      const alongZ = this.ch(x, z - 1) !== WALL && this.ch(x, z + 1) !== WALL;
       const x0 = this.x0(x), z0 = this.z0(z);
       // neighbouring wall height
       const nb = alongZ
@@ -294,7 +299,7 @@ export class GameMap {
   }
 
   _buildTunnels() {
-    const rects = this._rects((c) => c === 't');
+    const rects = this._rects((c) => ROOFED.has(c));
     for (const r of rects) {
       const w = r.w * CELL, d = r.h * CELL;
       const cx = this.x0(r.x) + w / 2, cz = this.z0(r.z) + d / 2;
@@ -308,15 +313,15 @@ export class GameMap {
         if (alongZ) this._box('wood', w, 0.3, 0.3, cx, TUNNEL_ROOF - 0.15, cz - d / 2 + s, 1);
         else this._box('wood', 0.3, 0.3, d, cx - w / 2 + s, TUNNEL_ROOF - 0.15, cz, 1);
       }
-      // ceiling lamps every 8m
-      for (let s = 4; s < len; s += 8) {
-        const lx = alongZ ? cx : cx - w / 2 + s;
-        const lz = alongZ ? cz - d / 2 + s : cz;
+      // Ceiling lamps on an 8m grid. Instead of real point lights (which every pixel on screen
+      // would have to evaluate) each lamp gets a soft additive light pool on the floor.
+      for (let a = 4; a < w; a += 8) for (let b = 4; b < d; b += 8) {
+        const lx = cx - w / 2 + a, lz = cz - d / 2 + b;
         this._box('lamp', 0.5, 0.1, 0.5, lx, TUNNEL_ROOF - 0.05, lz, 1, false);
-        const light = new THREE.PointLight(0xffc88a, 9, 11, 1.6);
-        light.position.set(lx, TUNNEL_ROOF - 0.4, lz);
-        this.tunnelLights.push(light);
-        this.group.add(light);
+        const g = new THREE.PlaneGeometry(7, 7);
+        g.rotateX(-Math.PI / 2);
+        g.translate(lx, 0.06, lz);
+        this._add('lightPool', g);
       }
     }
   }
@@ -342,7 +347,7 @@ export class GameMap {
 
   _buildProps() {
     for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
-      const c = this.ch(x, z);
+      const c = PROP_OF[this.ch(x, z)];
       const cx = this.x0(x) + CELL / 2, cz = this.z0(z) + CELL / 2;
       const h1 = hash2(x, z), h2 = hash2(z * 3, x * 5);
       const jx = (h1 - 0.5) * 0.8, jz = (h2 - 0.5) * 0.8;
@@ -375,6 +380,34 @@ export class GameMap {
     }
   }
 
+  /** Market stalls: a table against the wall, two poles and a sloped striped canopy. */
+  _buildStalls() {
+    for (const [cx, cz, side] of STALLS) {
+      const wallX = side < 0 ? this.x0(cx) : this.x0(cx) + CELL; // face of the wall it leans on
+      const zc = this.z0(cz) + CELL / 2;
+      const out = -side; // direction away from the wall
+      const tx = wallX + out * 0.55;
+      this._box('wood', 0.9, 0.9, 2.6, tx, 0.45, zc, 1);
+      this.physics.addBox(tx - 0.45, 0, zc - 1.3, tx + 0.45, 0.9, zc + 1.3, 'wood');
+      // goods on the table
+      this._box('crate', 0.5, 0.35, 0.5, tx, 1.08, zc - 0.7, 1, false);
+      this._box('crate', 0.4, 0.3, 0.4, tx + out * 0.1, 1.05, zc + 0.6, 1, false);
+      // poles at the outer edge
+      const px = wallX + out * 2.1;
+      for (const pz of [zc - 1.5, zc + 1.5]) {
+        this._box('wood', 0.1, 2.3, 0.1, px, 1.15, pz, 1);
+        this.physics.addBox(px - 0.06, 0, pz - 0.06, px + 0.06, 2.3, pz + 0.06, 'wood');
+      }
+      // canopy sloping down from the wall to the poles
+      const g = new THREE.PlaneGeometry(2.3, 3.4);
+      g.rotateX(-Math.PI / 2);
+      g.rotateZ(out * -0.2);
+      g.translate(wallX + out * 1.1, 2.55, zc);
+      this._add('awning', g);
+      this.physics.addBox(Math.min(wallX, px) , 2.3, zc - 1.7, Math.max(wallX, px), 2.8, zc + 1.7, 'wood');
+    }
+  }
+
   _buildWindows() {
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
@@ -383,7 +416,7 @@ export class GameMap {
       if (height < 6) continue;
       for (const [nx, nz] of dirs) {
         const n = this.ch(x + nx, z + nz);
-        if (n === WALL || n === 'd' || n === 't' || n === 'H') continue;
+        if (n === WALL || n === 'd' || ROOFED.has(n) || n === 'H') continue;
         if (x + nx < 0 || z + nz < 0 || x + nx >= this.cols || z + nz >= this.rows) continue;
         if (hash2(x * 13 + nx * 5, z * 17 + nz * 7) > 0.32) continue;
         const fx = this.x0(x) + CELL / 2 + nx * (CELL / 2);
@@ -445,7 +478,7 @@ export class GameMap {
         const ex = this.x0(x) + CELL / 2 + nx * CELL / 2;
         const ez = this.z0(z) + CELL / 2 + nz * CELL / 2;
         const gy = (PLATFORM_H[n] || 0) + 0.05;
-        this._rampQuad('aoStrip', ex, ez, nx, nz, CELL, n === 't' ? 1.8 : 1.4, gy);
+        this._rampQuad('aoStrip', ex, ez, nx, nz, CELL, ROOFED.has(n) ? 1.8 : 1.4, gy);
         this._rampQuad('grime', ex, ez, nx, nz, CELL, 1.7, PLATFORM_H[n] || 0, true);
       }
     }
@@ -461,8 +494,8 @@ export class GameMap {
     }
     // props
     for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
-      const c = this.ch(x, z);
-      if (c !== 'c' && c !== 'k' && c !== 'b') continue;
+      const c = PROP_OF[this.ch(x, z)];
+      if (!c) continue;
       const cx = this.x0(x) + CELL / 2, cz = this.z0(z) + CELL / 2;
       this._blob(cx, cz, c === 'b' ? 2.6 : 3.4);
     }
@@ -486,7 +519,8 @@ export class GameMap {
     }
     // Palms
     const palmSpots = [[-70, -40], [-72, 20], [70, -10], [68, 45], [-20, 72], [30, 70], [10, -72], [-45, -70], [52, -68]];
-    for (const [px, pz] of palmSpots) this._palm(px, pz, 10 + rnd() * 5, rnd);
+    const k = this.half / 64; // spots were authored for a 128m map
+    for (const [px, pz] of palmSpots) this._palm(px * k, pz * k, 10 + rnd() * 5, rnd);
   }
 
   _palm(x, z, h, rnd) {
@@ -548,13 +582,7 @@ export class GameMap {
       if (c === 'N') this.spawnPoints[1].push(p);
     }
     // patrol key points: middle of lanes / courtyards
-    const extra = [[2, 14], [15, 11], [15, 20], [26, 15], [9, 11], [26, 21], [5, 27], [25, 27], [15, 5], [26, 6], [3, 6]];
-    for (const [x, z] of extra) this.keyPoints.push(new THREE.Vector3(this.x0(x) + CELL / 2, 0, this.z0(z) + CELL / 2));
-  }
-
-  setQuality(q) {
-    const on = q !== 'low';
-    for (const l of this.tunnelLights) l.visible = on;
+    for (const [x, z] of KEY_POINTS) this.keyPoints.push(new THREE.Vector3(this.x0(x) + CELL / 2, PLATFORM_H[this.ch(x, z)] || 0, this.z0(z) + CELL / 2));
   }
 
   _buildMinimap() {
@@ -566,6 +594,7 @@ export class GameMap {
     const colors = {
       '#': '#2b2925', H: '#6b665c', '.': '#8d7752', ',': '#a08e70', t: '#5b5246', d: '#a08e70',
       s: '#9b8a6c', p: '#a99878', A: '#a99878', B: '#a08e70', N: '#6f87a8', S: '#a8875a', c: '#6a4c2c', k: '#5a3e22', b: '#55605a',
+      C: '#4a3a28', K: '#3e2e1c',
     };
     for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
       ctx.fillStyle = colors[this.ch(x, z)] || '#8d7752';

@@ -403,6 +403,17 @@ export function createTextures(maxAnisotropy = 8) {
     ctx.fillRect(0, 0, size, size);
     T.aoBlob = toTexture(c, { repeat: false });
   }
+  {
+    const size = 128;
+    const [c, ctx] = canvas(size);
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    T.lightPool = toTexture(c, { repeat: false });
+  }
 
   // --- Site letter decals (painted on walls/floor) ---
   T.siteA = letterTexture('A');

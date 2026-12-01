@@ -92,6 +92,12 @@ export class PostFX {
   /** Enable passes for a quality preset. */
   configure(q) {
     this.enabled = q.post;
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (rt.samples !== q.msaa) {
+        rt.samples = q.msaa;
+        rt.dispose(); // re-created with the new sample count on next use
+      }
+    }
     this.aoPass.enabled = !!q.ao;
     if (q.ao) {
       this.aoPass.resolutionScale = q.ao.scale;

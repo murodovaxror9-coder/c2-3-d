@@ -180,7 +180,7 @@ export class HUD {
   }
 
   showFps(on) { this.fps.classList.toggle('hidden', !on); }
-  setFps(n) { this._set('fps', this.fps, `${n} FPS`); }
+  setFps(n, scale = 1) { this._set('fps', this.fps, scale < 1 ? `${n} FPS · ${Math.round(scale * 100)}% res` : `${n} FPS`); }
 
   scoreboard(show, rows, title) {
     this.scoreboardEl.classList.toggle('hidden', !show);

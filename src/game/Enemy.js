@@ -15,26 +15,34 @@ function mat(color, rough = 0.85) {
   return matCache.get(key);
 }
 
-/** Merge all meshes of a group into one mesh per material (fewer draw calls). */
+// One shared vertex-coloured material for every bot: each body part collapses into a single mesh.
+const BOT_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
+
+/**
+ * Merge every mesh of a group into ONE mesh, baking each part's material colour into vertex colours.
+ * A bot is then 4 draw calls (2 legs, torso, arms+gun) instead of ~16.
+ */
 function mergeByMaterial(group) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const buckets = new Map();
+  const parts = [];
   group.traverse((o) => {
     if (!o.isMesh) return;
-    const g = o.geometry.clone();
+    let g = o.geometry.clone();
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    const nonIndexed = g.index ? g.toNonIndexed() : g;
-    for (const name of Object.keys(nonIndexed.attributes)) if (!['position', 'normal', 'uv'].includes(name)) nonIndexed.deleteAttribute(name);
-    if (!buckets.has(o.material)) buckets.set(o.material, []);
-    buckets.get(o.material).push(nonIndexed);
+    if (g.index) g = g.toNonIndexed();
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+    const c = o.material.color;
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
   });
   const out = new THREE.Group();
-  for (const [m, list] of buckets) {
-    const mesh = new THREE.Mesh(mergeGeometries(list, false), m);
-    mesh.castShadow = true;
-    out.add(mesh);
-  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts, false), BOT_MATERIAL);
+  mesh.castShadow = true;
+  out.add(mesh);
   return out;
 }
 

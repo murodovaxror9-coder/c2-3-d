@@ -22,13 +22,14 @@ export const MODES = {
   practice: { id: 'practice', label: 'PRACTICE', respawn: 1.5, teams: false },
 };
 
-// post: HDR composer (MSAA + colour grade), bloom: glow on sun/lamps/muzzle flashes,
-// ao: screen-space ambient occlusion (GTAO) at a fraction of the resolution
+// pixelRatio: cap on devicePixelRatio · shadowEvery: re-render the shadow map every N frames
+// post: HDR composer + colour grade · msaa: samples · bloom · ao: screen-space ambient occlusion
+// flashLight: dynamic muzzle-flash point light (costs a light in every shader)
 const QUALITY = {
-  low: { pixelRatio: 0.75, shadows: false, shadowSize: 512, decals: 50, fogFar: 260, post: false, bloom: false, ao: null, motes: 0 },
-  medium: { pixelRatio: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFShadowMap, decals: 100, fogFar: 320, post: true, bloom: true, ao: null, motes: 150 },
-  high: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, decals: 140, fogFar: 380, post: true, bloom: true, ao: { scale: 0.5, samples: 12 }, motes: 260 },
-  ultra: { pixelRatio: 2, shadows: true, shadowSize: 4096, shadowType: THREE.PCFSoftShadowMap, decals: 160, fogFar: 420, post: true, bloom: true, ao: { scale: 0.75, samples: 16 }, motes: 360 },
+  low: { pixelRatio: 0.75, shadows: false, shadowSize: 512, shadowEvery: 2, shadowRange: 40, decals: 50, fogFar: 260, post: false, msaa: 0, bloom: false, ao: null, motes: 0, flashLight: false },
+  medium: { pixelRatio: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFShadowMap, shadowEvery: 2, shadowRange: 42, decals: 100, fogFar: 320, post: true, msaa: 2, bloom: true, ao: null, motes: 120, flashLight: false },
+  high: { pixelRatio: 1, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadowEvery: 1, shadowRange: 50, decals: 140, fogFar: 380, post: true, msaa: 4, bloom: true, ao: { scale: 0.5, samples: 10 }, motes: 220, flashLight: true },
+  ultra: { pixelRatio: 1.5, shadows: true, shadowSize: 4096, shadowType: THREE.PCFSoftShadowMap, shadowEvery: 1, shadowRange: 60, decals: 160, fogFar: 420, post: true, msaa: 4, bloom: true, ao: { scale: 0.75, samples: 16 }, motes: 360, flashLight: true },
 };
 
 const SKY_VERT = /* glsl */ `
@@ -94,6 +95,7 @@ export class Game {
     this.bots = [];
     this.brains = new Map();
     this.teamScores = [0, 0];
+    this.dynScale = 1; // dynamic resolution multiplier
 
     this._initRenderer();
     this.textures = createTextures(this.renderer.capabilities.getMaxAnisotropy());
@@ -194,12 +196,19 @@ export class Game {
     sun.position.copy(sunDir).multiplyScalar(120);
     sun.castShadow = true;
     const sc = sun.shadow.camera;
-    sc.left = -75; sc.right = 75; sc.top = 75; sc.bottom = -75; sc.near = 20; sc.far = 260;
+    sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 20; sc.far = 260;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
     s.add(sun, sun.target);
     this.sun = sun;
+    this.sunDir = sunDir;
+    // light-space axes used to snap the moving shadow camera to whole texels (no shimmering)
+    this._sunRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
+    this._sunUp = new THREE.Vector3().crossVectors(sunDir, this._sunRight).normalize();
+    this._shadowFrame = 0;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   _resize() {
@@ -208,12 +217,13 @@ export class Game {
     const st = this.settings;
     const q = QUALITY[st?.quality || 'high'];
     if (st && st.resolution !== 'native') {
-      const rh = parseInt(st.resolution, 10);
+      const rh = Math.round(parseInt(st.resolution, 10) * this.dynScale);
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(Math.round(rh * aspect), rh, false);
     } else {
       const dpr = window.devicePixelRatio || 1;
-      this.renderer.setPixelRatio(q.pixelRatio < 1 ? q.pixelRatio : Math.min(dpr, q.pixelRatio));
+      const base = q.pixelRatio < 1 ? q.pixelRatio : Math.min(dpr, q.pixelRatio);
+      this.renderer.setPixelRatio(base * this.dynScale);
       this.renderer.setSize(w, h, false);
     }
     this.fpsCam.setAspect(aspect);
@@ -243,10 +253,16 @@ export class Game {
       });
     }
     this.scene.fog.far = q.fogFar;
-    this.map.setQuality(st.quality);
     this.effects.setDecalLimit(q.decals);
     this.effects.setMotes(q.motes);
     this.postfx.configure(q);
+    this.effects.flashLight.visible = q.flashLight;
+    this.quality = q;
+    this.sun.shadow.camera.left = this.sun.shadow.camera.bottom = -q.shadowRange;
+    this.sun.shadow.camera.right = this.sun.shadow.camera.top = q.shadowRange;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.renderer.shadowMap.needsUpdate = true;
+    if (!st.dynamicRes) this.dynScale = 1;
     this.fpsCam.horizontalFov = st.fov;
     this.audio.setVolume(st.volume);
     this.hud.showFps(st.showFps);
@@ -612,11 +628,14 @@ export class Game {
 
   // ------------------------------------------------------------------ main loop
   _frame() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.05, raw);
     this._fpsFrames++;
-    this._fpsTime += dt;
+    this._fpsTime += raw;
     if (this._fpsTime >= 0.5) {
-      this.hud.setFps(Math.round(this._fpsFrames / this._fpsTime));
+      const fps = this._fpsFrames / this._fpsTime;
+      this.hud.setFps(Math.round(fps), this.dynScale);
+      this._adaptResolution(fps);
       this._fpsFrames = 0;
       this._fpsTime = 0;
     }
@@ -627,9 +646,49 @@ export class Game {
       this._update(dt);
     }
     this.sky.position.copy(this.camera.position);
+    this._updateShadows(this.running ? this.player.pos : this.camera.position);
     this.effects.updateMotes(dt, this.camera.position);
     this._render(dt);
     this.input.endFrame();
+  }
+
+  /**
+   * Dynamic resolution: lower the render scale when the frame rate drops below ~50 FPS and
+   * slowly raise it again while the game holds a steady ~60 (or the monitor's refresh rate).
+   */
+  _adaptResolution(fps) {
+    if (!this.settings?.dynamicRes || !this.running || this.paused) { this._goodSamples = 0; return; }
+    let next = this.dynScale;
+    if (fps < 50) {
+      next = Math.max(0.5, this.dynScale * Math.max(0.75, fps / 58));
+      this._goodSamples = 0;
+    } else if (fps >= 57) {
+      this._goodSamples = (this._goodSamples || 0) + 1;
+      if (this._goodSamples >= 8 && this.dynScale < 1) { next = Math.min(1, this.dynScale + 0.05); this._goodSamples = 0; }
+    }
+    next = Math.round(next * 20) / 20;
+    if (next !== this.dynScale) {
+      this.dynScale = next;
+      this._resize();
+    }
+  }
+
+  /** Keep the shadow camera centred on the player, snapped to texels, and refresh it at the preset's rate. */
+  _updateShadows(center) {
+    if (!this.renderer.shadowMap.enabled) return;
+    const q = this.quality;
+    this._shadowFrame++;
+    if (this._shadowFrame % (q?.shadowEvery || 1) !== 0) return;
+    const texel = (2 * (q?.shadowRange || 50)) / this.sun.shadow.mapSize.x;
+    const r = Math.round(center.dot(this._sunRight) / texel) * texel;
+    const u = Math.round(center.dot(this._sunUp) / texel) * texel;
+    const d = center.dot(this.sunDir);
+    const t = this.sun.target.position;
+    t.copy(this._sunRight).multiplyScalar(r).addScaledVector(this._sunUp, u).addScaledVector(this.sunDir, d);
+    this.sun.position.copy(t).addScaledVector(this.sunDir, 120);
+    this.sun.target.updateMatrixWorld();
+    this.sun.updateMatrixWorld();
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   _menuCam(dt) {
