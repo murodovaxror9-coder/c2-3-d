@@ -187,3 +187,84 @@ tr.me td { color: var(--accent-2); font-weight: 600; }
   #fps-counter { right: 12px; margin-right: 0; top: 250px; }
 }
 .settings-grid .toggle { flex-direction: row; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+
+/* ============ TOUCH / MOBILE ============ */
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.touch-only { display: none !important; }
+body.touch .touch-only { display: revert !important; }
+body.touch .controls-grid.touch-only { display: grid !important; }
+body.touch .desktop-only { display: none !important; }
+body.touch #game-container canvas { touch-action: none; }
+
+#touch-controls { position: absolute; inset: 0; z-index: 9; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tc-btn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); background: rgba(15,16,20,0.38);
+  color: rgba(255,255,255,0.9); font-family: var(--hud-font); font-weight: 700; font-size: 14px; letter-spacing: 0.08em;
+  display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); touch-action: none; padding: 0; }
+.tc-btn.down { background: rgba(232,163,61,0.45); border-color: var(--accent); transform: scale(0.94); }
+.tc-btn.on { border-color: var(--accent); color: var(--accent-2); }
+.tc-fire { width: 92px; height: 92px; right: calc(28px + env(safe-area-inset-right)); bottom: 36px; font-size: 18px; border-color: rgba(255,90,60,0.7); background: rgba(120,25,15,0.35); }
+.tc-fire2 { width: 62px; height: 62px; left: calc(26px + env(safe-area-inset-left)); bottom: 46%; border-color: rgba(255,90,60,0.6); background: rgba(120,25,15,0.3); font-size: 12px; }
+.tc-aim { width: 60px; height: 60px; right: calc(138px + env(safe-area-inset-right)); bottom: 112px; }
+.tc-reload { width: 50px; height: 50px; right: calc(40px + env(safe-area-inset-right)); bottom: 150px; font-size: 18px; }
+.tc-jump { width: 60px; height: 60px; right: calc(136px + env(safe-area-inset-right)); bottom: 26px; }
+.tc-crouch { width: 54px; height: 54px; right: calc(212px + env(safe-area-inset-right)); bottom: 54px; }
+.tc-score, .tc-pause { width: 42px; height: 42px; top: 10px; border-radius: 8px; font-size: 16px; }
+.tc-pause { right: calc(12px + env(safe-area-inset-right)); }
+.tc-score { right: calc(62px + env(safe-area-inset-right)); }
+.tc-stick { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.3); background: rgba(15,16,20,0.25); pointer-events: none; }
+.tc-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%;
+  background: rgba(255,255,255,0.35); border: 2px solid rgba(255,255,255,0.6); transform: translate(-50%, -50%); }
+.tc-stick-hint { position: absolute; left: calc(70px + env(safe-area-inset-left)); bottom: 60px; width: 110px; height: 110px; border-radius: 50%;
+  border: 2px dashed rgba(255,255,255,0.18); display: flex; align-items: center; justify-content: center;
+  font-family: var(--hud-font); font-size: 12px; letter-spacing: 0.25em; color: rgba(255,255,255,0.35); pointer-events: none; }
+
+/* compact HUD around the thumbs */
+body.touch #minimap-wrap { width: 118px; height: 118px; left: calc(8px + env(safe-area-inset-left)); top: 8px; }
+body.touch #bottom-left { top: 10px; bottom: auto; left: calc(136px + env(safe-area-inset-left)); gap: 12px; }
+body.touch #bottom-left .stat { font-size: 26px; }
+body.touch #bottom-left .icon { width: 16px; height: 16px; }
+body.touch #bottom-left .bars { display: none; }
+body.touch #bottom-right { top: 60px; bottom: auto; right: calc(14px + env(safe-area-inset-right)); }
+body.touch #ammo { font-size: 32px; }
+body.touch #ammo .sep { font-size: 22px; }
+body.touch #ammo-reserve { font-size: 20px; }
+body.touch #weapon-name { font-size: 13px; }
+body.touch #reload-hint { font-size: 11px; }
+body.touch #weapon-slots { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); flex-direction: row; gap: 6px; margin: 0; pointer-events: auto; }
+body.touch .slot { pointer-events: auto; background: rgba(15,16,20,0.55); border: 1px solid rgba(255,255,255,0.15); padding: 7px 10px; font-size: 12px; border-radius: 6px; opacity: 0.75; }
+body.touch .slot.active { opacity: 1; border-color: var(--accent); }
+body.touch .slot b { display: none; }
+body.touch #topbar { top: 6px; transform: translateX(-50%) scale(0.72); transform-origin: top center; }
+body.touch #mode-label, body.touch #kill-counter { display: none; }
+body.touch #killfeed { top: 128px; right: calc(10px + env(safe-area-inset-right)); transform: scale(0.8); transform-origin: top right; }
+body.touch #practice-stats { top: 50px; left: calc(136px + env(safe-area-inset-left)); font-size: 11px; line-height: 1.35; padding: 4px 8px; min-width: 0; }
+body.touch #fps-counter { top: 64px; right: auto; left: 50%; transform: translateX(-50%); margin: 0; }
+.tc-stick:not(.hidden) ~ .tc-stick-hint { display: none; }
+body.touch #center-message { font-size: 20px; top: 24%; }
+body.touch #scoreboard { z-index: 12; }
+
+/* compact menus on small screens */
+@media (max-height: 520px) {
+  .brand-title { font-size: 64px; }
+  .brand-sub { margin-top: 8px; }
+  .main-nav { gap: 6px; }
+  .menu-btn { font-size: 18px; padding: 9px 18px; }
+  .panel { padding: 18px 20px; max-height: 94vh; }
+  .panel h2 { font-size: 22px; margin-bottom: 12px; }
+  .main-layout { flex-direction: row; gap: 30px; align-items: center; }
+  .mode-cards { grid-template-columns: 1fr 1fr; }
+  .mode-desc { display: none; }
+  .settings-grid { grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+  .menu-footer { bottom: 8px; }
+}
+
+#rotate-hint { display: none; }
+@media (orientation: portrait) {
+  body.touch:has(#hud:not(.hidden)) #rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 60; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: rgba(8,9,11,0.94); font-family: var(--hud-font); font-size: 20px; letter-spacing: 0.15em; color: var(--text); text-align: center; padding: 24px;
+  }
+  .rotate-icon { font-size: 64px; color: var(--accent); animation: spin 2.4s ease-in-out infinite; }
+}
+@keyframes spin { 50% { transform: rotate(90deg); } }

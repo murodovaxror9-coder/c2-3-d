@@ -19,6 +19,8 @@ export class Input {
     this.enabled = false; // only gather game input while playing
     this.onLockChange = null;
     this._lockPending = false;
+    this.touchMode = false; // phones/tablets: no pointer lock, input comes from TouchControls
+    this.analog = { x: 0, y: 0, active: false }; // virtual joystick (-1..1, y down = backwards)
 
     this._onKeyDown = (e) => {
       if (!this.enabled) return;
@@ -50,6 +52,7 @@ export class Input {
       this.wheel += Math.sign(e.deltaY);
     };
     this._onLockChange = () => {
+      if (this.touchMode) return;
       this.locked = document.pointerLockElement === this.element;
       this._lockPending = false;
       if (!this.locked) this.clear();
@@ -71,6 +74,14 @@ export class Input {
   }
 
   async requestLock() {
+    if (this.touchMode) {
+      // there is no mouse to capture: "locked" just means the game has input focus
+      if (!this.locked) {
+        this.locked = true;
+        if (this.onLockChange) this.onLockChange(true);
+      }
+      return;
+    }
     if (this.locked || this._lockPending) return;
     this._lockPending = true;
     try {
@@ -87,6 +98,14 @@ export class Input {
   }
 
   exitLock() {
+    if (this.touchMode) {
+      if (this.locked) {
+        this.locked = false;
+        this.clear();
+        if (this.onLockChange) this.onLockChange(false);
+      }
+      return;
+    }
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -120,5 +139,7 @@ export class Input {
     this.buttonsPressed.clear();
     this.mouseDX = this.mouseDY = 0;
     this.wheel = 0;
+    this.analog.active = false;
+    this.analog.x = this.analog.y = 0;
   }
 }

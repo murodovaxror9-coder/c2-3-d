@@ -3,7 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#0c0d10" />
     <title>DUNEFIRE — Tactical Ops</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -100,7 +104,8 @@
               <button class="menu-btn" data-action="exit"><span class="idx">05</span>EXIT</button>
             </nav>
           </div>
-          <div class="menu-footer">Click the game view to capture the mouse · ESC to pause</div>
+          <div class="menu-footer desktop-only">Click the game view to capture the mouse · ESC to pause</div>
+          <div class="menu-footer touch-only">Play in landscape · tap II to pause</div>
         </section>
 
         <!-- Mode select -->
@@ -155,7 +160,16 @@
         <section class="screen hidden" id="screen-controls">
           <div class="panel wide">
             <h2>CONTROLS</h2>
-            <div class="controls-grid">
+            <div class="controls-grid touch-grid touch-only">
+              <div><kbd>LEFT THUMB</kbd></div><div>Drag anywhere on the left side to move (light push = quiet walk)</div>
+              <div><kbd>RIGHT THUMB</kbd></div><div>Drag on the right side to look around</div>
+              <div><kbd>FIRE</kbd></div><div>Hold to shoot — drag while holding to aim. A second FIRE button sits on the left</div>
+              <div><kbd>AIM</kbd></div><div>Toggle aim down sights · AWP: cycles the scope zoom</div>
+              <div><kbd>R</kbd> <kbd>JUMP</kbd> <kbd>DUCK</kbd></div><div>Reload · jump · crouch (toggle)</div>
+              <div><kbd>WEAPON BAR</kbd></div><div>Tap a weapon at the bottom of the screen to switch</div>
+              <div><kbd>☰</kbd> <kbd>II</kbd></div><div>Scoreboard (hold) · pause</div>
+            </div>
+            <div class="controls-grid desktop-only">
               <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Move</div>
               <div><kbd>MOUSE</kbd></div><div>Look around</div>
               <div><kbd>LMB</kbd></div><div>Shoot</div>
@@ -169,7 +183,7 @@
               <div><kbd>TAB</kbd></div><div>Scoreboard</div>
               <div><kbd>ESC</kbd></div><div>Pause menu</div>
             </div>
-            <p class="note">Browsers reserve <b>Ctrl+W</b> (close tab) in windowed mode. In fullscreen the game locks the keyboard where supported;
+            <p class="note desktop-only">Browsers reserve <b>Ctrl+W</b> (close tab) in windowed mode. In fullscreen the game locks the keyboard where supported;
               otherwise use <b>C</b> to crouch while moving forward.</p>
             <div class="panel-actions"><button class="menu-btn small primary" data-action="back">BACK</button></div>
           </div>
@@ -215,7 +229,8 @@
         </div>
       </div>
 
-      <div id="click-to-play" class="overlay hidden"><div>CLICK TO PLAY</div></div>
+      <div id="click-to-play" class="overlay hidden"><div><span class="desktop-only">CLICK</span><span class="touch-only">TAP</span> TO PLAY</div></div>
+      <div id="rotate-hint"><div class="rotate-icon">⟳</div>Rotate your device to landscape</div>
       <div id="loading" class="overlay hidden"><div>BUILDING SANDVALE…</div></div>
     </div>
     <script type="module" src="/src/main.js"></script>
