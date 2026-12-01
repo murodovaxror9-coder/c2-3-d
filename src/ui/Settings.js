@@ -14,10 +14,12 @@ export const DEFAULT_SETTINGS = {
   volume: 0.7,
   crosshairColor: '#4cff7a',
   crosshairSize: 7,
+  touchSensitivity: 1,
 };
 
 const FIELDS = [
   { key: 'sensitivity', label: 'Mouse sensitivity', type: 'range', min: 0.2, max: 8, step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: 'touchSensitivity', label: 'Touch look sensitivity', type: 'range', min: 0.3, max: 3, step: 0.05, fmt: (v) => v.toFixed(2), touchOnly: true },
   { key: 'fov', label: 'Field of view (horizontal)', type: 'range', min: 80, max: 115, step: 1, fmt: (v) => `${v}°` },
   { key: 'quality', label: 'Graphics quality', type: 'select', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] },
   {
@@ -38,9 +40,12 @@ const FIELDS = [
 
 /** Persistent settings model + the settings form UI. */
 export class Settings {
-  constructor(onChange) {
+  constructor(onChange, { touch = false } = {}) {
     this.onChange = onChange;
-    this.values = { ...DEFAULT_SETTINGS, ...storage.get(KEY, {}) };
+    this.touch = touch;
+    // phones start on Low; anything the player saved still wins
+    this.defaults = { ...DEFAULT_SETTINGS, ...(touch ? { quality: 'low' } : {}) };
+    this.values = { ...this.defaults, ...storage.get(KEY, {}) };
     this.values.fullscreen = !!document.fullscreenElement;
     this.form = document.getElementById('settings-form');
     this.inputs = {};
@@ -60,6 +65,7 @@ export class Settings {
   _build() {
     this.form.innerHTML = '';
     for (const f of FIELDS) {
+      if (f.touchOnly && !this.touch) continue;
       const v = this.values[f.key];
       if (f.type === 'toggle') {
         const label = document.createElement('label');
@@ -130,7 +136,7 @@ export class Settings {
 
   reset() {
     const fs = this.values.fullscreen;
-    this.values = { ...DEFAULT_SETTINGS, fullscreen: fs };
+    this.values = { ...this.defaults, fullscreen: fs };
     storage.set(KEY, { ...this.values, fullscreen: false });
     this._build();
     this.onChange(this.values, 'reset');

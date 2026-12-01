@@ -4,6 +4,7 @@ import { HUD } from './game/HUD.js';
 import { Game } from './game/Game.js';
 import { Menu } from './ui/Menu.js';
 import { Settings } from './ui/Settings.js';
+import { TouchControls, detectTouch } from './ui/TouchControls.js';
 
 const loading = document.getElementById('loading');
 loading.classList.remove('hidden');
@@ -14,24 +15,48 @@ requestAnimationFrame(() => setTimeout(boot, 30));
 function boot() {
   const audio = new AudioEngine();
   const hud = new HUD();
+  const touch = detectTouch();
+  document.body.classList.toggle('touch', touch);
   let menu = null;
+  let touchControls = null;
 
   const game = new Game(document.getElementById('game-container'), {
     audio,
     hud,
-    onPause: () => menu.showPause(),
-    onResume: () => menu.hideAll(),
+    onPause: () => { touchControls?.hide(); menu.showPause(); },
+    onResume: () => { menu.hideAll(); touchControls?.show(); },
     onLockFailed: () => menu.showClickToPlay(),
-    onMatchEnd: (result) => menu.showEnd(result),
+    onMatchEnd: (result) => { touchControls?.hide(); menu.showEnd(result); },
   });
 
-  const settings = new Settings((values) => game.applySettings(values));
+  if (touch) {
+    game.input.touchMode = true;
+    touchControls = new TouchControls(game.input, { onPause: () => game.pause() });
+  }
+
+  const settings = new Settings((values) => {
+    game.applySettings(values);
+    touchControls?.setSensitivity(values.touchSensitivity);
+  }, { touch });
   game.applySettings(settings.values);
+  touchControls?.setSensitivity(settings.values.touchSensitivity);
+
+  /** Phones: go fullscreen + landscape when a match starts (where the browser allows it). */
+  const enterMobileFullscreen = () => {
+    if (!touch) return;
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => screen.orientation?.lock?.('landscape'))
+        .catch(() => {});
+    }
+  };
 
   menu = new Menu({
     audio,
     onStart: (config) => {
       audio.unlock();
+      enterMobileFullscreen();
       game.startMatch(config);
       game.requestLock();
     },
@@ -40,7 +65,7 @@ function boot() {
       game.restart();
       game.requestLock();
     },
-    onQuit: () => game.quit(),
+    onQuit: () => { touchControls?.hide(); game.quit(); },
     onSettingsReset: () => settings.reset(),
   });
 
@@ -53,6 +78,11 @@ function boot() {
       menu.hideAll();
       game.requestLock();
     }
+  });
+
+  // Switching apps / tabs pauses the match (mainly for phones, where there is no ESC key).
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.running && !game.ended && !game.paused) game.pause();
   });
 
   // Guard against accidentally closing the tab mid-match (e.g. Ctrl+W while crouch-walking).

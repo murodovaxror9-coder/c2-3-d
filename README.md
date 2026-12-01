@@ -20,6 +20,12 @@ npm run dev
 Open the printed URL (default `http://localhost:5173`) in a desktop browser (Chrome, Edge or Firefox), choose **PLAY** or
 **PRACTICE**, and click the game view if the mouse isn't captured.
 
+### Playing on a phone or tablet
+
+`npm run dev` also prints a **Network** URL (for example `http://192.168.1.20:5173`). With the phone on the same Wi-Fi
+as your computer, open that URL in Chrome (Android) or Safari (iOS) and hold the phone in landscape. Touch controls
+switch on automatically. Add `?touch=1` or `?touch=0` to the URL to force touch mode on or off.
+
 Production build:
 
 ```bash
@@ -56,6 +62,21 @@ Mode options: bot count (4–12), difficulty (Easy / Normal / Hard), time limit,
 | `Q` | Last weapon |
 | `Tab` | Scoreboard |
 | `Esc` | Pause menu |
+
+### Touch controls (phones/tablets)
+
+| Control | Action |
+| --- | --- |
+| Left thumb (anywhere on the left side) | Virtual joystick: a light push walks quietly, a full push runs |
+| Right thumb drag | Look around |
+| **FIRE** (right, plus a second one on the left) | Hold to shoot; drag while holding to aim |
+| **AIM** | Toggle aim down sights (AWP: cycles the scope zoom) |
+| **R** / **JUMP** / **DUCK** | Reload / jump / crouch (toggle) |
+| Weapon bar (bottom) | Tap to switch weapons |
+| **☰** / **II** | Scoreboard (hold) / pause |
+
+On phones the game starts on **Low** graphics with dynamic resolution, goes fullscreen and locks to landscape where the
+browser allows it, asks you to rotate in portrait, and pauses when you switch apps.
 
 > Browsers reserve **Ctrl+W** (close tab) in windowed mode. In fullscreen the game requests a keyboard lock (Chromium) so
 > Ctrl works normally. Otherwise use **C** to crouch while moving forward. A "leave site?" prompt also guards against
@@ -138,6 +159,7 @@ src/
   ui/
     Menu.js            main/pause/end menus and mode selection
     Settings.js        settings model + form
+    TouchControls.js   mobile joystick, look-drag and on-screen buttons
   utils/
     helpers.js         math, storage, ray tests
     textures.js        procedural canvas textures

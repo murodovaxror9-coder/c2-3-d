@@ -46,9 +46,19 @@ export class Player extends Combatant {
     this.crouching = this.height < STAND_HEIGHT - 0.2;
     this.walking = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
 
-    // ---- wish direction ----
-    const fwd = (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0);
-    const side = (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0);
+    // ---- wish direction (keyboard, or the touch joystick) ----
+    let fwd = (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0);
+    let side = (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0);
+    const a = input.analog;
+    if (a.active) {
+      const mag = Math.min(1, Math.hypot(a.x, a.y));
+      if (mag > 0.15) {
+        fwd = -a.y / mag;
+        side = a.x / mag;
+        // a gentle push on the stick walks (quiet, accurate); a full push runs
+        if (mag < 0.6) this.walking = true;
+      }
+    }
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     let wx = -sin * fwd + cos * side;
     let wz = -cos * fwd - sin * side;
