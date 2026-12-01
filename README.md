@@ -78,9 +78,23 @@ Mode options: bot count, difficulty (Easy / Normal / Hard), time limit, kill lim
   scoreboard and FPS counter.
 - **Audio:** Web Audio synthesis for gunshots (per weapon, spatialized, distance-filtered, with a reverb tail), reload foley,
   footsteps, impacts, hit and kill confirmations, UI sounds and ambient wind.
+- **Graphics:**
+  - An HDR post-processing pipeline: 4× MSAA, screen-space ambient occlusion (GTAO) on High and Ultra, bloom on the sun,
+    lamps, tracers and muzzle flashes, ACES tone mapping, and a filmic colour grade with vignette.
+  - Image-based lighting baked from the sky (with drifting clouds) into a PMREM environment map.
+  - Normal maps generated from 1024² procedural textures, so plaster cracks, tile grout, sand and crate planks show relief.
+  - Baked contact shadows and grime where walls meet the ground, blob shadows under props, sunlit dust motes, and
+    rounded-edge weapon and soldier models.
 - **Settings** (saved in localStorage): mouse sensitivity, horizontal FOV, invert Y, graphics quality (Low/Medium/High/Ultra:
   pixel ratio, shadows, shadow-map resolution, tunnel lights, decal budget, fog distance), render resolution
   (native, 1080p, 900p, 720p, 540p), master volume, crosshair size and colour, fullscreen and FPS display.
+
+  | Preset | What you get |
+  | --- | --- |
+  | Low | No shadows or post-processing, 0.75× resolution (weak integrated GPUs) |
+  | Medium | Shadows, MSAA, bloom, colour grade, dust motes |
+  | High (default) | Soft shadows, half-resolution ambient occlusion, up to 1.25× pixel ratio |
+  | Ultra | 4096 shadow map, higher-resolution ambient occlusion, up to 2× pixel ratio |
 
 ## Performance
 
@@ -88,7 +102,8 @@ Mode options: bot count, difficulty (Easy / Normal / Hard), time limit, kill lim
 - Bot bodies are merged per material. Particles use a single `Points` draw call per blend mode, and tracers and decals are
   `InstancedMesh` ring buffers.
 - Collision uses axis-aligned boxes with a uniform-grid broadphase, and raycasts use slab tests, so no physics engine is needed.
-- Graphics presets scale resolution and shadows for laptops. Start on **Medium** (the default) and go up from there.
+- Graphics presets scale resolution, shadows and post-processing. If a laptop struggles on **High** (the default), drop
+  to **Medium**: it keeps most of the look without ambient occlusion.
 
 ## Project structure
 
@@ -108,7 +123,8 @@ src/
     Navigation.js      grid A* pathfinding with path smoothing
     Map.js             Sandvale builder (geometry, colliders, props, minimap)
     mapLayout.js       ASCII layout of the map
-    Effects.js         particles, tracers, decals, muzzle light
+    Effects.js         particles, tracers, decals, dust motes, muzzle light
+    PostFX.js          post-processing chain (MSAA, GTAO, bloom, tone mapping, colour grade)
     HUD.js             heads-up display + radar
     Audio.js           procedural Web Audio engine
     Entity.js          shared combatant (health, armor, hitboxes)

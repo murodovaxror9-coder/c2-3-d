@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS = {
   sensitivity: 2.0,
   fov: 100,
   invertY: false,
-  quality: 'medium',
+  quality: 'high',
   resolution: 'native',
   fullscreen: false,
   showFps: true,

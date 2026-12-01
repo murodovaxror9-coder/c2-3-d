@@ -39,23 +39,30 @@ export class GameMap {
   _createMaterials() {
     const t = this.tex;
     const std = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...opts });
+    const n = (v) => new THREE.Vector2(v, v);
+    const overlay = (map, opacity, color = 0xffffff) => new THREE.MeshBasicMaterial({
+      map, color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
     this.mats = {
-      sand: std({ map: t.sand, color: 0xffffff }),
-      plaster: std({ map: t.plaster, color: 0xffffff }),
-      plaster2: std({ map: t.plaster, color: 0xf0d9c4 }),
-      plaster3: std({ map: t.plaster, color: 0xe2cfa9 }),
-      concrete: std({ map: t.concrete, color: 0xd8d0c4 }),
-      tiles: std({ map: t.tiles, color: 0xffffff, roughness: 0.85 }),
-      crate: std({ map: t.crate, color: 0xffffff, roughness: 0.8 }),
-      wood: std({ map: t.wood, color: 0xffffff, roughness: 0.85 }),
-      metal: std({ map: t.metal, color: 0xffffff, roughness: 0.6, metalness: 0.35 }),
-      barrelRed: std({ map: t.metal, color: 0xc8604a, roughness: 0.55, metalness: 0.3 }),
-      window: std({ color: 0x15120f, roughness: 0.3, metalness: 0.2 }),
+      sand: std({ map: t.sand, normalMap: t.sandN, normalScale: n(0.9), color: 0xffffff }),
+      plaster: std({ map: t.plaster, normalMap: t.plasterN, normalScale: n(1.1), color: 0xffffff }),
+      plaster2: std({ map: t.plaster, normalMap: t.plasterN, normalScale: n(1.1), color: 0xf0d9c4 }),
+      plaster3: std({ map: t.plaster, normalMap: t.plasterN, normalScale: n(1.1), color: 0xe2cfa9 }),
+      concrete: std({ map: t.concrete, normalMap: t.concreteN, normalScale: n(0.9), color: 0xd8d0c4 }),
+      tiles: std({ map: t.tiles, normalMap: t.tilesN, normalScale: n(1.0), color: 0xffffff, roughness: 0.78 }),
+      crate: std({ map: t.crate, normalMap: t.crateN, normalScale: n(1.0), color: 0xffffff, roughness: 0.8 }),
+      wood: std({ map: t.wood, normalMap: t.woodN, normalScale: n(1.0), color: 0xffffff, roughness: 0.85 }),
+      metal: std({ map: t.metal, normalMap: t.metalN, normalScale: n(0.6), color: 0xffffff, roughness: 0.55, metalness: 0.4 }),
+      barrelRed: std({ map: t.metal, normalMap: t.metalN, normalScale: n(0.6), color: 0xc8604a, roughness: 0.5, metalness: 0.35 }),
+      window: std({ color: 0x15120f, roughness: 0.15, metalness: 0.4 }),
       awning: std({ map: t.awning, side: THREE.DoubleSide, roughness: 1 }),
-      lamp: new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd49a, emissiveIntensity: 2.2 }),
+      lamp: new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd49a, emissiveIntensity: 6 }),
       palmTrunk: std({ color: 0x7a5b3a, roughness: 1 }),
       palmLeaf: std({ color: 0x4f7a32, roughness: 0.9, side: THREE.DoubleSide }),
       far: std({ map: t.plaster, color: 0xd8c3a0 }),
+      aoStrip: overlay(t.aoRamp, 0.5),
+      aoBlob: overlay(t.aoBlob, 0.55),
+      grime: overlay(t.grimeRamp, 0.55),
     };
   }
 
@@ -116,6 +123,7 @@ export class GameMap {
     this._buildLowWalls();
     this._buildProps();
     this._buildWindows();
+    this._buildContactShadows();
     this._buildSkyline();
     this._buildMarkers();
     this._collectPoints();
@@ -126,9 +134,14 @@ export class GameMap {
       list.forEach((g) => g.dispose());
       const mesh = new THREE.Mesh(merged, this.mats[key]);
       mesh.name = `map-${key}`;
-      const noShadow = key === 'far' || key === 'lamp' || key === 'window';
+      const decal = key === 'aoStrip' || key === 'aoBlob' || key === 'grime';
+      const noShadow = key === 'far' || key === 'lamp' || key === 'window' || decal;
       mesh.castShadow = !noShadow && key !== 'sand';
-      mesh.receiveShadow = key !== 'lamp';
+      mesh.receiveShadow = key !== 'lamp' && !decal;
+      if (decal) {
+        mesh.userData.noAO = true;
+        mesh.renderOrder = 1;
+      }
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
     }
@@ -166,7 +179,7 @@ export class GameMap {
       const height = isBorder ? 8.5 + Math.round(rnd() * 4) * 0.5 : 6.5 + Math.round(rnd() * 6) * 0.5;
       const cx = this.x0(r.x) + w / 2, cz = this.z0(r.z) + d / 2;
       const mat = ['plaster', 'plaster2', 'plaster3'][Math.floor(rnd() * 3)];
-      this._box(mat, w, height, d, cx, height / 2, cz, 4);
+      this._box(mat, w, height, d, cx, height / 2, cz, 8);
       // cornice + base trim
       this._box('concrete', w + 0.3, 0.32, d + 0.3, cx, height + 0.16, cz, 2);
       this._box('concrete', w + 0.1, 0.5, d + 0.1, cx, 0.25, cz, 2);
@@ -205,10 +218,10 @@ export class GameMap {
       if (alongZ) {
         // passage runs along Z; jambs on the west/east sides
         for (const jx of [x0 + jamb / 2, x0 + CELL - jamb / 2]) {
-          this._box(mat, jamb, top, CELL, jx, top / 2, z0 + CELL / 2, 4);
+          this._box(mat, jamb, top, CELL, jx, top / 2, z0 + CELL / 2, 8);
           this.physics.addBox(jx - jamb / 2, 0, z0, jx + jamb / 2, top, z0 + CELL, 'plaster');
         }
-        this._box(mat, open, lintelH, CELL, x0 + CELL / 2, DOOR_HEIGHT + lintelH / 2, z0 + CELL / 2, 4);
+        this._box(mat, open, lintelH, CELL, x0 + CELL / 2, DOOR_HEIGHT + lintelH / 2, z0 + CELL / 2, 8);
         this.physics.addBox(x0, DOOR_HEIGHT, z0, x0 + CELL, top, z0 + CELL, 'plaster');
         // wooden frame on both ends
         for (const fz of [z0 + 0.06, z0 + CELL - 0.06]) {
@@ -226,10 +239,10 @@ export class GameMap {
         this._doorExtras(x0 + CELL / 2, z0 + CELL, 0, 1, open, z);
       } else {
         for (const jz of [z0 + jamb / 2, z0 + CELL - jamb / 2]) {
-          this._box(mat, CELL, top, jamb, x0 + CELL / 2, top / 2, jz, 4);
+          this._box(mat, CELL, top, jamb, x0 + CELL / 2, top / 2, jz, 8);
           this.physics.addBox(x0, 0, jz - jamb / 2, x0 + CELL, top, jz + jamb / 2, 'plaster');
         }
-        this._box(mat, CELL, lintelH, open, x0 + CELL / 2, DOOR_HEIGHT + lintelH / 2, z0 + CELL / 2, 4);
+        this._box(mat, CELL, lintelH, open, x0 + CELL / 2, DOOR_HEIGHT + lintelH / 2, z0 + CELL / 2, 8);
         this.physics.addBox(x0, DOOR_HEIGHT, z0, x0 + CELL, top, z0 + CELL, 'plaster');
         for (const fx of [x0 + 0.06, x0 + CELL - 0.06]) {
           this._box('wood', 0.14, 0.22, open + 0.3, fx, DOOR_HEIGHT - 0.11, z0 + CELL / 2, 1);
@@ -316,7 +329,7 @@ export class GameMap {
       const d = horizontal ? 0.8 : r.h * CELL;
       const cx = this.x0(r.x) + (r.w * CELL) / 2, cz = this.z0(r.z) + (r.h * CELL) / 2;
       const h = 1.15;
-      this._box('plaster3', w, h, d, cx, h / 2, cz, 2);
+      this._box('plaster3', w, h, d, cx, h / 2, cz, 8);
       this._box('concrete', w + 0.12, 0.12, d + 0.12, cx, h + 0.06, cz, 2);
       this.physics.addBox(cx - w / 2, 0, cz - d / 2, cx + w / 2, h + 0.12, cz + d / 2, 'concrete');
     }
@@ -393,6 +406,68 @@ export class GameMap {
     }
   }
 
+  /** Flat quad on the ground (or a wall when `vertical`) spanning `width` outward from an edge. */
+  _rampQuad(key, edgeX, edgeZ, nx, nz, length, width, y, vertical = false) {
+    const g = new THREE.PlaneGeometry(width, length);
+    if (vertical) {
+      // stands against a wall face: u runs bottom → top
+      g.rotateZ(Math.PI / 2);
+      g.rotateY(Math.atan2(-nz, nx) + Math.PI / 2);
+      g.translate(edgeX + nx * 0.07, y + width / 2, edgeZ + nz * 0.07);
+    } else {
+      g.rotateX(-Math.PI / 2);
+      g.rotateY(Math.atan2(-nz, nx));
+      g.translate(edgeX + nx * width / 2, y, edgeZ + nz * width / 2);
+    }
+    this._add(key, g);
+  }
+
+  _blob(x, z, size, y = 0.05) {
+    const g = new THREE.PlaneGeometry(size, size);
+    g.rotateX(-Math.PI / 2);
+    g.translate(x, y, z);
+    this._add('aoBlob', g);
+  }
+
+  /**
+   * Baked ambient occlusion: soft dark ramps where walls meet the ground, grime at the
+   * bottom of exposed walls, and blob shadows under props. Cheap, and works on every quality level.
+   */
+  _buildContactShadows() {
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
+      if (this.ch(x, z) !== WALL) continue;
+      for (const [nx, nz] of dirs) {
+        const ax = x + nx, az = z + nz;
+        if (ax < 0 || az < 0 || ax >= this.cols || az >= this.rows) continue;
+        const n = this.ch(ax, az);
+        if (n === WALL || n === 'd') continue;
+        const ex = this.x0(x) + CELL / 2 + nx * CELL / 2;
+        const ez = this.z0(z) + CELL / 2 + nz * CELL / 2;
+        const gy = (PLATFORM_H[n] || 0) + 0.05;
+        this._rampQuad('aoStrip', ex, ez, nx, nz, CELL, n === 't' ? 1.8 : 1.4, gy);
+        this._rampQuad('grime', ex, ez, nx, nz, CELL, 1.7, PLATFORM_H[n] || 0, true);
+      }
+    }
+    // low walls
+    for (const r of this._rects((c) => c === 'H')) {
+      const horizontal = r.w >= r.h;
+      const cx = this.x0(r.x) + (r.w * CELL) / 2, cz = this.z0(r.z) + (r.h * CELL) / 2;
+      const len = (horizontal ? r.w : r.h) * CELL;
+      for (const s of [-1, 1]) {
+        if (horizontal) this._rampQuad('aoStrip', cx, cz + s * 0.4, 0, s, len, 0.9, 0.05);
+        else this._rampQuad('aoStrip', cx + s * 0.4, cz, s, 0, len, 0.9, 0.05);
+      }
+    }
+    // props
+    for (let z = 0; z < this.rows; z++) for (let x = 0; x < this.cols; x++) {
+      const c = this.ch(x, z);
+      if (c !== 'c' && c !== 'k' && c !== 'b') continue;
+      const cx = this.x0(x) + CELL / 2, cz = this.z0(z) + CELL / 2;
+      this._blob(cx, cz, c === 'b' ? 2.6 : 3.4);
+    }
+  }
+
   _buildSkyline() {
     // Distant buildings and palms outside the playable area, visible over the walls.
     const rnd = seededRandom(99);
@@ -457,6 +532,7 @@ export class GameMap {
       plane.rotation.x = -Math.PI / 2;
       plane.position.set(cx, y, cz);
       plane.receiveShadow = true;
+      plane.userData.noAO = true;
       this.group.add(plane);
       this.keyPoints.push(new THREE.Vector3(cx, y - 0.05, cz));
       if (c === 'A') this.siteA = new THREE.Vector3(cx, y, cz);

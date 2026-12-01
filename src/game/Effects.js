@@ -7,7 +7,7 @@ const PARTICLE_VERT = /* glsl */ `
   varying vec4 vColor;
   uniform float scale;
   void main() {
-    vColor = pcolor;
+    vColor = vec4(pow(pcolor.rgb, vec3(2.2)), pcolor.a); // authored in sRGB, lit in linear
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_PointSize = size * scale / max(0.1, -mv.z);
     gl_Position = projectionMatrix * mv;
@@ -20,6 +20,8 @@ const PARTICLE_FRAG = /* glsl */ `
     float a = texture2D(map, gl_PointCoord).a * vColor.a;
     if (a < 0.01) discard;
     gl_FragColor = vec4(vColor.rgb, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -118,6 +120,7 @@ export class Effects {
       this.tracerMesh.setColorAt(i, new THREE.Color(0, 0, 0));
     }
     this.tracerCursor = 0;
+    this.tracerMesh.userData.noAO = true;
     scene.add(this.tracerMesh);
 
     // Bullet holes: instanced decals in a ring buffer
@@ -130,7 +133,38 @@ export class Effects {
     this.decalMesh.frustumCulled = false;
     this.decalMesh.receiveShadow = true;
     this.decalCursor = 0;
+    this.decalMesh.userData.noAO = true;
     scene.add(this.decalMesh);
+
+    // Floating dust motes catching the sun around the player
+    this.maxMotes = 400;
+    this.motePos = new Float32Array(this.maxMotes * 3);
+    this.moteVel = new Float32Array(this.maxMotes * 3);
+    const mSize = new Float32Array(this.maxMotes);
+    const mCol = new Float32Array(this.maxMotes * 4);
+    for (let i = 0; i < this.maxMotes; i++) {
+      this.motePos[i * 3] = rand(-20, 20);
+      this.motePos[i * 3 + 1] = rand(0, 8);
+      this.motePos[i * 3 + 2] = rand(-20, 20);
+      this.moteVel[i * 3] = rand(0.1, 0.45);
+      this.moteVel[i * 3 + 1] = rand(-0.05, 0.08);
+      this.moteVel[i * 3 + 2] = rand(-0.1, 0.25);
+      mSize[i] = rand(0.012, 0.035);
+      mCol[i * 4] = 1; mCol[i * 4 + 1] = 0.93; mCol[i * 4 + 2] = 0.8; mCol[i * 4 + 3] = rand(0.25, 0.6);
+    }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.maxMotes * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    mg.setAttribute('size', new THREE.BufferAttribute(mSize, 1));
+    mg.setAttribute('pcolor', new THREE.BufferAttribute(mCol, 4));
+    this.motes = new THREE.Points(mg, new THREE.ShaderMaterial({
+      uniforms: { map: { value: textures.particle }, scale: { value: 500 } },
+      vertexShader: PARTICLE_VERT, fragmentShader: PARTICLE_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.motes.frustumCulled = false;
+    this.motes.renderOrder = 4;
+    scene.add(this.motes);
+    this.setMotes(0);
 
     // A single reused point light for muzzle flashes (always present → no shader recompiles)
     this.flashLight = new THREE.PointLight(0xffb060, 0, 10, 2);
@@ -148,6 +182,36 @@ export class Effects {
     const scale = heightPx / 2 / Math.tan((fovDeg * Math.PI) / 360);
     this.dust.material.uniforms.scale.value = scale;
     this.sparks.material.uniforms.scale.value = scale;
+    this.motes.material.uniforms.scale.value = scale;
+  }
+
+  setMotes(n) {
+    this.moteCount = Math.min(this.maxMotes, n);
+    this.motes.geometry.setDrawRange(0, this.moteCount);
+    this.motes.visible = this.moteCount > 0;
+  }
+
+  /** Drift the motes and wrap them inside a box around the camera. */
+  updateMotes(dt, cam) {
+    if (!this.moteCount) return;
+    const out = this.motes.geometry.attributes.position.array;
+    const P = this.motePos, V = this.moteVel;
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < this.moteCount; i++) {
+      const k = i * 3;
+      P[k] += (V[k] + Math.sin(t * 0.7 + i) * 0.05) * dt;
+      P[k + 1] += (V[k + 1] + Math.cos(t * 0.5 + i * 1.3) * 0.03) * dt;
+      P[k + 2] += V[k + 2] * dt;
+      // wrap relative to the camera (20m half-extent box, 0–8m high)
+      let x = P[k] - cam.x, z = P[k + 2] - cam.z;
+      x = ((x + 20) % 40 + 40) % 40 - 20;
+      z = ((z + 20) % 40 + 40) % 40 - 20;
+      P[k] = cam.x + x;
+      P[k + 2] = cam.z + z;
+      if (P[k + 1] > 8) P[k + 1] = 0.2; else if (P[k + 1] < 0.1) P[k + 1] = 7.9;
+      out[k] = P[k]; out[k + 1] = P[k + 1]; out[k + 2] = P[k + 2];
+    }
+    this.motes.geometry.attributes.position.needsUpdate = true;
   }
 
   setDecalLimit(n) {
@@ -177,7 +241,7 @@ export class Effects {
 
   muzzleLight(pos) {
     this.flashLight.position.copy(pos);
-    this.flashLight.intensity = 18;
+    this.flashLight.intensity = 26;
     this.flashTime = 0.05;
   }
 
@@ -254,7 +318,7 @@ export class Effects {
       this._m.compose(pos, this._q, this._s);
       this.tracerMesh.setMatrixAt(i, this._m);
       const fade = 1 - tr.t * 0.6;
-      this.tracerMesh.setColorAt(i, this._c.setRGB(1.0 * fade, 0.85 * fade, 0.55 * fade));
+      this.tracerMesh.setColorAt(i, this._c.setRGB(3.2 * fade, 2.5 * fade, 1.4 * fade));
     }
     this.tracerMesh.instanceMatrix.needsUpdate = true;
     if (this.tracerMesh.instanceColor) this.tracerMesh.instanceColor.needsUpdate = true;

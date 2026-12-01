@@ -10,6 +10,7 @@ import { Bot } from './Enemy.js';
 import { BotBrain } from './EnemyAI.js';
 import { WeaponSystem, WEAPONS } from './Weapon.js';
 import { Effects } from './Effects.js';
+import { PostFX } from './PostFX.js';
 import { TEAM_NAMES } from './Entity.js';
 import { pick, rand, angleDiff, DEG } from '../utils/helpers.js';
 
@@ -21,11 +22,13 @@ export const MODES = {
   practice: { id: 'practice', label: 'PRACTICE', respawn: 1.5, teams: false },
 };
 
+// post: HDR composer (MSAA + colour grade), bloom: glow on sun/lamps/muzzle flashes,
+// ao: screen-space ambient occlusion (GTAO) at a fraction of the resolution
 const QUALITY = {
-  low: { pixelRatio: 0.75, shadows: false, shadowSize: 512, decals: 50, fogFar: 260 },
-  medium: { pixelRatio: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFShadowMap, decals: 100, fogFar: 320 },
-  high: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, decals: 140, fogFar: 380 },
-  ultra: { pixelRatio: 2, shadows: true, shadowSize: 4096, shadowType: THREE.PCFSoftShadowMap, decals: 160, fogFar: 420 },
+  low: { pixelRatio: 0.75, shadows: false, shadowSize: 512, decals: 50, fogFar: 260, post: false, bloom: false, ao: null, motes: 0 },
+  medium: { pixelRatio: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFShadowMap, decals: 100, fogFar: 320, post: true, bloom: true, ao: null, motes: 150 },
+  high: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, decals: 140, fogFar: 380, post: true, bloom: true, ao: { scale: 0.5, samples: 12 }, motes: 260 },
+  ultra: { pixelRatio: 2, shadows: true, shadowSize: 4096, shadowType: THREE.PCFSoftShadowMap, decals: 160, fogFar: 420, post: true, bloom: true, ao: { scale: 0.75, samples: 16 }, motes: 360 },
 };
 
 const SKY_VERT = /* glsl */ `
@@ -39,14 +42,37 @@ const SKY_VERT = /* glsl */ `
 const SKY_FRAG = /* glsl */ `
   uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir;
   varying vec3 vDir;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    return v;
+  }
   void main() {
     vec3 d = normalize(vDir);
     float h = d.y;
-    vec3 col = h > 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon, ground, clamp(-h * 4.0, 0.0, 1.0));
+    vec3 col = h > 0.0 ? mix(horizon, top, pow(h, 0.5)) : mix(horizon, ground, clamp(-h * 4.0, 0.0, 1.0));
     float s = max(dot(d, sunDir), 0.0);
-    col += vec3(1.0, 0.9, 0.7) * pow(s, 900.0) * 3.0;
-    col += vec3(1.0, 0.78, 0.5) * pow(s, 10.0) * 0.22;
+    // high thin clouds projected on a dome
+    if (h > 0.0) {
+      vec2 cp = d.xz / (h + 0.12) * 1.6;
+      float c = smoothstep(0.5, 0.85, fbm(cp + vec2(3.0, 1.0)));
+      c *= smoothstep(0.0, 0.18, h);
+      vec3 cloudCol = mix(vec3(0.92, 0.9, 0.86), vec3(1.25, 1.1, 0.9), pow(s, 6.0));
+      col = mix(col, cloudCol, c * 0.75);
+    }
+    col += vec3(1.0, 0.9, 0.7) * pow(s, 900.0) * 6.0;
+    col += vec3(1.0, 0.78, 0.5) * pow(s, 12.0) * 0.28;
+    // warm haze near the horizon
+    col = mix(col, horizon * 1.05, (1.0 - smoothstep(0.0, 0.12, abs(h))) * 0.35);
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -69,8 +95,8 @@ export class Game {
     this.brains = new Map();
     this.teamScores = [0, 0];
 
-    this.textures = createTextures();
     this._initRenderer();
+    this.textures = createTextures(this.renderer.capabilities.getMaxAnisotropy());
     this._initScene();
 
     this.physics = new PhysicsWorld();
@@ -87,6 +113,7 @@ export class Game {
 
     this.player = new Player('You', 1);
     this.weapons = new WeaponSystem(this);
+    this.postfx = new PostFX(this.renderer, this.scene, this.camera, this.weapons.vmScene, this.weapons.vmCamera);
 
     this._fpsFrames = 0;
     this._fpsTime = 0;
@@ -148,9 +175,20 @@ export class Game {
     );
     this.sky.renderOrder = -10;
     this.sky.frustumCulled = false;
+    this.sky.userData.noAO = true;
     s.add(this.sky);
 
-    this.hemi = new THREE.HemisphereLight(0xcfe0ff, 0xa88a5e, 1.15);
+    // Image-based lighting: bake the sky (with its sun) into a PMREM environment map so every
+    // PBR surface gets soft sky ambient and subtle reflections.
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.sky.material));
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(envScene, 0.035).texture;
+    pmrem.dispose();
+    s.environment = this.envMap;
+    s.environmentIntensity = 0.55;
+
+    this.hemi = new THREE.HemisphereLight(0xcfe0ff, 0xa88a5e, 0.55);
     s.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffeccc, 2.8);
     sun.position.copy(sunDir).multiplyScalar(120);
@@ -183,6 +221,7 @@ export class Game {
     this.weapons.vmCamera.updateProjectionMatrix();
     const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.effects.setViewport(buf.y, this.camera.fov);
+    if (this.postfx) this.postfx.setSize(buf.x, buf.y);
   }
 
   applySettings(st) {
@@ -206,6 +245,8 @@ export class Game {
     this.scene.fog.far = q.fogFar;
     this.map.setQuality(st.quality);
     this.effects.setDecalLimit(q.decals);
+    this.effects.setMotes(q.motes);
+    this.postfx.configure(q);
     this.fpsCam.horizontalFov = st.fov;
     this.audio.setVolume(st.volume);
     this.hud.showFps(st.showFps);
@@ -586,7 +627,8 @@ export class Game {
       this._update(dt);
     }
     this.sky.position.copy(this.camera.position);
-    this._render();
+    this.effects.updateMotes(dt, this.camera.position);
+    this._render(dt);
     this.input.endFrame();
   }
 
@@ -716,11 +758,16 @@ export class Game {
     }
   }
 
-  _render() {
+  _render(dt = 0.016) {
     const r = this.renderer;
+    const showVm = this.running && this.player.alive && this.weapons.root.visible;
+    if (this.postfx.enabled) {
+      this.postfx.render(dt, showVm);
+      return;
+    }
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.running && this.player.alive && this.weapons.root.visible) {
+    if (showVm) {
       r.clearDepth();
       r.render(this.weapons.vmScene, this.weapons.vmCamera);
     }

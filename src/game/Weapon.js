@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { clamp, damp, lerp, DEG } from '../utils/helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -88,9 +89,9 @@ const _up = new THREE.Vector3();
 const M = {};
 function materials() {
   if (M.ready) return M;
-  M.steel = new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.42, metalness: 0.6 });
+  M.steel = new THREE.MeshStandardMaterial({ color: 0x45484d, roughness: 0.36, metalness: 0.7 });
   M.black = new THREE.MeshStandardMaterial({ color: 0x2a2c2f, roughness: 0.62, metalness: 0.3 });
-  M.wood = new THREE.MeshStandardMaterial({ color: 0x8a4a22, roughness: 0.5, metalness: 0.05 });
+  M.wood = new THREE.MeshStandardMaterial({ color: 0x8a4a22, roughness: 0.42, metalness: 0.05 });
   M.green = new THREE.MeshStandardMaterial({ color: 0x56644a, roughness: 0.6, metalness: 0.15 });
   M.silver = new THREE.MeshStandardMaterial({ color: 0xc8c8c4, roughness: 0.28, metalness: 0.85 });
   M.glove = new THREE.MeshStandardMaterial({ color: 0x3a342c, roughness: 0.9 });
@@ -99,8 +100,13 @@ function materials() {
   return M;
 }
 
+/** Bevelled box: rounded edges catch highlights and read far less "blocky" than hard boxes. */
+export function roundedBox(w, h, d, bevel = 0.22) {
+  return new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * bevel);
+}
+
 function box(parent, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(roundedBox(w, h, d), mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   parent.add(m);
@@ -218,7 +224,7 @@ function buildArms(sleeveMat, weaponModel, kind) {
   const arms = new THREE.Group();
   const limb = (from, to, thickness, mat) => {
     const len = from.distanceTo(to);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, len), mat);
+    const mesh = new THREE.Mesh(roundedBox(thickness, thickness, len, 0.4), mat);
     mesh.position.copy(from).add(to).multiplyScalar(0.5);
     mesh.lookAt(to);
     arms.add(mesh);
@@ -284,7 +290,7 @@ export class WeaponSystem {
     this.root.scale.setScalar(VM_SCALE);
     this.vmCamera.add(this.root);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: game.textures.flash, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      map: game.textures.flash, color: new THREE.Color(4, 3.2, 2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     this.flash.visible = false;
     this.flash.scale.set(0.2, 0.2, 1);

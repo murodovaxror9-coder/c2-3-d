@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Combatant, STAND_HEIGHT } from './Entity.js';
-import { buildWeaponModel, WEAPONS } from './Weapon.js';
+import { buildWeaponModel, roundedBox, WEAPONS } from './Weapon.js';
 import { damp, lerp } from '../utils/helpers.js';
 
 const LOOKS = {
@@ -73,8 +73,8 @@ export class Bot extends Combatant {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.12, 0.88, 0);
       const leg = new THREE.Group();
-      part(leg, new THREE.BoxGeometry(0.17, 0.82, 0.19), mat(look.pants), 0, -0.41, 0);
-      part(leg, new THREE.BoxGeometry(0.18, 0.12, 0.28), mat(0x1b1a18), 0, -0.82, -0.04);
+      part(leg, roundedBox(0.17, 0.82, 0.19), mat(look.pants), 0, -0.41, 0);
+      part(leg, roundedBox(0.18, 0.12, 0.28), mat(0x1b1a18), 0, -0.82, -0.04);
       const merged = mergeByMaterial(leg);
       pivot.add(merged);
       root.add(pivot);
@@ -83,20 +83,20 @@ export class Bot extends Combatant {
 
     // upper body (torso + head) merged
     const upper = new THREE.Group();
-    part(upper, new THREE.BoxGeometry(0.44, 0.6, 0.25), mat(look.shirt), 0, 1.18, 0);
-    part(upper, new THREE.BoxGeometry(0.47, 0.42, 0.3), mat(look.vest), 0, 1.24, 0);
-    part(upper, new THREE.BoxGeometry(0.4, 0.1, 0.27), mat(0x2b2620), 0, 0.92, 0);
-    for (let i = -1; i <= 1; i++) part(upper, new THREE.BoxGeometry(0.1, 0.12, 0.05), mat(0x3a382c), i * 0.13, 1.16, -0.17);
-    part(upper, new THREE.BoxGeometry(0.12, 0.1, 0.12), mat(look.head === 0x1f1d1b ? 0x1f1d1b : 0xb48a6c), 0, 1.52, 0);
+    part(upper, roundedBox(0.44, 0.6, 0.25), mat(look.shirt), 0, 1.18, 0);
+    part(upper, roundedBox(0.47, 0.42, 0.3), mat(look.vest), 0, 1.24, 0);
+    part(upper, roundedBox(0.4, 0.1, 0.27), mat(0x2b2620), 0, 0.92, 0);
+    for (let i = -1; i <= 1; i++) part(upper, roundedBox(0.1, 0.12, 0.05), mat(0x3a382c), i * 0.13, 1.16, -0.17);
+    part(upper, roundedBox(0.12, 0.1, 0.12), mat(look.head === 0x1f1d1b ? 0x1f1d1b : 0xb48a6c), 0, 1.52, 0);
     part(upper, new THREE.SphereGeometry(0.135, 12, 10), mat(look.head), 0, 1.65, 0);
     if (look.helmet) {
       const helmet = new THREE.SphereGeometry(0.155, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
       part(upper, helmet, mat(look.helmet, 0.6), 0, 1.67, 0);
-      part(upper, new THREE.BoxGeometry(0.2, 0.04, 0.02), mat(0x111111, 0.2), 0, 1.66, -0.13);
+      part(upper, roundedBox(0.2, 0.04, 0.02), mat(0x111111, 0.2), 0, 1.66, -0.13);
     } else {
       // balaclava eye slit + goggles band
-      part(upper, new THREE.BoxGeometry(0.17, 0.035, 0.03), mat(0xc49a7c), 0, 1.67, -0.125);
-      part(upper, new THREE.BoxGeometry(0.29, 0.05, 0.27), mat(0x6b5b3f), 0, 1.73, 0);
+      part(upper, roundedBox(0.17, 0.035, 0.03), mat(0xc49a7c), 0, 1.67, -0.125);
+      part(upper, roundedBox(0.29, 0.05, 0.27), mat(0x6b5b3f), 0, 1.73, 0);
     }
     this.upper = mergeByMaterial(upper);
     root.add(this.upper);
@@ -112,15 +112,15 @@ export class Bot extends Combatant {
     armsGroup.add(gun.group);
     const limb = (from, to, t, m) => {
       const len = from.distanceTo(to);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(t, t, len), m);
+      const mesh = new THREE.Mesh(roundedBox(t, t, len), m);
       mesh.position.copy(from).add(to).multiplyScalar(0.5);
       mesh.lookAt(to);
       armsGroup.add(mesh);
     };
     limb(new THREE.Vector3(0.22, 0, 0.02), new THREE.Vector3(0.12, -0.13, -0.28), 0.1, sleeve);
     limb(new THREE.Vector3(-0.22, 0, 0.02), new THREE.Vector3(0.05, -0.1, -0.55), 0.1, sleeve);
-    part(armsGroup, new THREE.BoxGeometry(0.08, 0.08, 0.08), glove, 0.11, -0.14, -0.3);
-    part(armsGroup, new THREE.BoxGeometry(0.08, 0.08, 0.08), glove, 0.06, -0.1, -0.6);
+    part(armsGroup, roundedBox(0.08, 0.08, 0.08), glove, 0.11, -0.14, -0.3);
+    part(armsGroup, roundedBox(0.08, 0.08, 0.08), glove, 0.06, -0.1, -0.6);
     const merged = mergeByMaterial(armsGroup);
     aim.add(merged);
     // muzzle reference
@@ -141,6 +141,7 @@ export class Bot extends Combatant {
     this.marker.position.y = 2.15;
     this.marker.visible = false;
     this.marker.renderOrder = 10;
+    this.marker.userData.noAO = true;
     root.add(this.marker);
 
     root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
