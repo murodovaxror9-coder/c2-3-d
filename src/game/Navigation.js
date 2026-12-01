@@ -90,18 +90,14 @@ export class Navigation {
     const g = new Float32Array(n).fill(Infinity);
     const came = new Int32Array(n).fill(-1);
     const closed = new Uint8Array(n);
-    const open = [start];
     const f = new Float32Array(n).fill(Infinity);
     g[start] = 0;
     f[start] = this._h(sx, sz, gx, gz);
+    const open = new MinHeap(f);
+    open.push(start);
 
-    while (open.length) {
-      // small grid: linear scan for the lowest f is fast enough
-      let bi = 0;
-      for (let i = 1; i < open.length; i++) if (f[open[i]] < f[open[bi]]) bi = i;
-      const cur = open[bi];
-      open[bi] = open[open.length - 1];
-      open.pop();
+    while (open.size) {
+      const cur = open.pop();
       if (cur === goal) break;
       if (closed[cur]) continue;
       closed[cur] = 1;
@@ -119,7 +115,7 @@ export class Navigation {
           g[ni] = cost;
           f[ni] = cost + this._h(nx, nz, gx, gz);
           came[ni] = cur;
-          open.push(ni);
+          open.push(ni); // lazy insert: stale entries are skipped via `closed`
         }
       }
     }
@@ -174,5 +170,56 @@ export class Navigation {
       }
     }
     return true;
+  }
+}
+
+/** Binary min-heap of cell indices; each entry keeps the score it was inserted with. */
+class MinHeap {
+  constructor(score) {
+    this.score = score;
+    this.items = [];
+    this.keys = [];
+  }
+
+  get size() { return this.items.length; }
+
+  _swap(i, j) {
+    const a = this.items, k = this.keys;
+    [a[i], a[j]] = [a[j], a[i]];
+    [k[i], k[j]] = [k[j], k[i]];
+  }
+
+  push(v) {
+    const k = this.keys;
+    this.items.push(v);
+    k.push(this.score[v]);
+    let i = k.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (k[p] <= k[i]) break;
+      this._swap(p, i);
+      i = p;
+    }
+  }
+
+  pop() {
+    const a = this.items, k = this.keys;
+    const top = a[0];
+    const lastV = a.pop(), lastK = k.pop();
+    if (a.length) {
+      a[0] = lastV;
+      k[0] = lastK;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i;
+        if (l < k.length && k[l] < k[m]) m = l;
+        if (r < k.length && k[r] < k[m]) m = r;
+        if (m === i) break;
+        this._swap(m, i);
+        i = m;
+      }
+    }
+    return top;
   }
 }

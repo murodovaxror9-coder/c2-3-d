@@ -1,8 +1,9 @@
 # DUNEFIRE — Tactical Ops
 
 A browser-based tactical first-person shooter built with **Three.js**, **Vite** and plain **ES6 JavaScript** (no frameworks).
-Fight bots on **Sandvale**, an original desert map with two bomb-site plazas, a long lane, a mid lane with double doors,
-a roofed tunnel, a spawn courtyard, crates, barrels, low walls and raised platforms.
+Fight bots on **Sandvale**, an original 160 m × 160 m desert map: two bomb-site plazas, Long A, A short, a market
+plaza with stalls, Mid with double doors, a roofed warehouse hall, the B tunnel, B yard and a large spawn courtyard,
+plus crates, barrels, low walls and raised platforms.
 
 All textures, weapon/character models and sounds are generated procedurally at runtime: there are no binary assets to download.
 
@@ -37,7 +38,7 @@ npm run preview
 | **Team Deathmatch** | Sentinels (north) vs Nomads (south) with bot teammates (blue markers above their heads). The first team to the kill limit wins. |
 | **Practice** | Six passive bots patrol the map, you have infinite reserve ammo, and an on-screen panel tracks kills, accuracy and headshot rate. |
 
-Mode options: bot count, difficulty (Easy / Normal / Hard), time limit, kill limit and team.
+Mode options: bot count (4–12), difficulty (Easy / Normal / Hard), time limit, kill limit and team.
 
 ## Controls
 
@@ -92,18 +93,24 @@ Mode options: bot count, difficulty (Easy / Normal / Hard), time limit, kill lim
   | Preset | What you get |
   | --- | --- |
   | Low | No shadows or post-processing, 0.75× resolution (weak integrated GPUs) |
-  | Medium | Shadows, MSAA, bloom, colour grade, dust motes |
-  | High (default) | Soft shadows, half-resolution ambient occlusion, up to 1.25× pixel ratio |
-  | Ultra | 4096 shadow map, higher-resolution ambient occlusion, up to 2× pixel ratio |
+  | Medium (default) | Shadows (refreshed at half rate), 2× MSAA, bloom, colour grade, dust motes |
+  | High | Soft 2048 shadows, 4× MSAA, half-resolution ambient occlusion, muzzle-flash light |
+  | Ultra | 4096 shadow map, higher-resolution ambient occlusion, up to 1.5× pixel ratio |
+
+  **Dynamic resolution** (on by default) lowers the render scale when FPS drops below about 50 and raises it again
+  once it's stable. The FPS counter shows the current scale.
 
 ## Performance
 
-- Static map geometry is merged into one mesh per material (about 15 draw calls for the whole map).
-- Bot bodies are merged per material. Particles use a single `Points` draw call per blend mode, and tracers and decals are
+- Static map geometry is merged into one mesh per material (about 20 draw calls for the whole map).
+- Each bot is 4 draw calls: its parts are merged with vertex colours into one shared material.
+- Tunnel and hall lamps use baked additive light pools instead of real point lights, so no per-pixel light loops.
+- The sun's shadow camera follows the player, snapped to texels so shadows don't shimmer, and refreshes at the preset's rate.
+- Pathfinding is A* with a binary heap on the 40×40 grid (about 1 ms corner to corner). Particles use a single `Points` draw call per blend mode, and tracers and decals are
   `InstancedMesh` ring buffers.
 - Collision uses axis-aligned boxes with a uniform-grid broadphase, and raycasts use slab tests, so no physics engine is needed.
-- Graphics presets scale resolution, shadows and post-processing. If a laptop struggles on **High** (the default), drop
-  to **Medium**: it keeps most of the look without ambient occlusion.
+- Graphics presets scale resolution, shadows and post-processing, and dynamic resolution keeps the frame rate up.
+  On a weak laptop use **Low**; on a gaming GPU try **High** or **Ultra**.
 
 ## Project structure
 
@@ -139,5 +146,5 @@ public/                static files (favicon; models/textures/sounds folders for
 
 ## Editing the map
 
-`src/game/mapLayout.js` is a 32×32 grid of 4 m cells. Change the characters (see the legend in that file) and the
+`src/game/mapLayout.js` is a 40×40 grid of 4 m cells (`KEY_POINTS` are bot patrol spots, `STALLS` are market stalls). Change the characters (see the legend in that file) and the
 geometry, colliders, navigation grid and minimap all rebuild from it automatically.
